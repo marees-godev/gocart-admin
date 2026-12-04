@@ -7,7 +7,8 @@ import {
     Trash2,
     X,
     Layers,
-    RefreshCw
+    RefreshCw,
+    Pencil
 } from 'lucide-react'
 import { categories as defaultCategories } from '@/assets/assets'
 
@@ -23,9 +24,12 @@ export default function AdminCategories() {
     const [categoriesList, setCategoriesList] = useState([])
     const [loading, setLoading] = useState(true)
     const [submitting, setSubmitting] = useState(false)
-    const [isAddModalOpen, setIsAddModalOpen] = useState(false)
-    const [newCategoryName, setNewCategoryName] = useState('')
-    const [newCategoryDescription, setNewCategoryDescription] = useState('')
+    const [modalOpen, setModalOpen] = useState(false)
+    const [editingCategory, setEditingCategory] = useState(null)
+    const [formName, setFormName] = useState('')
+    const [formDescription, setFormDescription] = useState('')
+    const [formParentId, setFormParentId] = useState('')
+    const [formIsActive, setFormIsActive] = useState(true)
 
     const fetchCategories = async () => {
         try {
@@ -60,39 +64,78 @@ export default function AdminCategories() {
         fetchCategories()
     }, [])
 
-    const handleAddCategory = async (e) => {
+    const openAddModal = () => {
+        setEditingCategory(null)
+        setFormName('')
+        setFormDescription('')
+        setFormParentId('')
+        setFormIsActive(true)
+        setModalOpen(true)
+    }
+
+    const openEditModal = (cat) => {
+        setEditingCategory(cat)
+        setFormName(cat.name || '')
+        setFormDescription(cat.description || '')
+        setFormParentId(cat.parentCategoryId || '')
+        setFormIsActive(cat.isActive !== false)
+        setModalOpen(true)
+    }
+
+    const handleSaveCategory = async (e) => {
         e.preventDefault()
-        if (!newCategoryName.trim() || submitting) return
+        if (!formName.trim() || submitting) return
         setSubmitting(true)
 
         try {
-            const res = await fetch('/api/admin/categories', {
-                method: 'POST',
-                headers: authHeaders(),
-                body: JSON.stringify({
-                    name: newCategoryName.trim(),
-                    description: newCategoryDescription.trim() || undefined,
-                    isActive: true,
-                }),
-            })
-            const json = await res.json().catch(() => null)
-            if (!res.ok || !json?.success || !json?.category) {
-                throw new Error(json?.message || 'Failed to create category')
+            if (editingCategory) {
+                const res = await fetch('/api/admin/categories', {
+                    method: 'PATCH',
+                    headers: authHeaders(),
+                    body: JSON.stringify({
+                        id: editingCategory.id,
+                        name: formName.trim(),
+                        description: formDescription.trim(),
+                        parentCategoryId: formParentId || undefined,
+                        isActive: formIsActive,
+                    }),
+                })
+                const json = await res.json().catch(() => null)
+                if (!res.ok || !json?.success || !json?.category) {
+                    throw new Error(json?.message || 'Failed to update category')
+                }
+                setCategoriesList((prev) =>
+                    prev.map((c) => (c.id === editingCategory.id ? json.category : c))
+                )
+                toast.success(`Category "${json.category.name}" updated`)
+            } else {
+                const res = await fetch('/api/admin/categories', {
+                    method: 'POST',
+                    headers: authHeaders(),
+                    body: JSON.stringify({
+                        name: formName.trim(),
+                        description: formDescription.trim() || undefined,
+                        parentCategoryId: formParentId || undefined,
+                        isActive: formIsActive,
+                    }),
+                })
+                const json = await res.json().catch(() => null)
+                if (!res.ok || !json?.success || !json?.category) {
+                    throw new Error(json?.message || 'Failed to create category')
+                }
+                setCategoriesList((prev) => [json.category, ...prev])
+                toast.success(`Category "${json.category.name}" created`)
             }
-
-            setCategoriesList((prev) => [json.category, ...prev])
-            setNewCategoryName('')
-            setNewCategoryDescription('')
-            setIsAddModalOpen(false)
-            toast.success(`Category "${json.category.name}" created`)
+            setModalOpen(false)
         } catch (err) {
-            toast.error(err.message || 'Failed to create category')
+            toast.error(err.message || 'Failed to save category')
         } finally {
             setSubmitting(false)
         }
     }
 
     const handleDelete = async (id, name) => {
+        if (!window.confirm(`Delete category "${name}"?`)) return
         try {
             const res = await fetch(`/api/admin/categories?id=${encodeURIComponent(id)}`, {
                 method: 'DELETE',
@@ -112,7 +155,6 @@ export default function AdminCategories() {
 
     return (
         <div className="text-slate-600 mb-28 max-w-5xl space-y-8">
-            {/* Page Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl text-slate-500">
@@ -127,67 +169,87 @@ export default function AdminCategories() {
                     <button
                         type="button"
                         onClick={() => { setLoading(true); fetchCategories() }}
-                        className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition flex items-center gap-2 text-xs font-semibold"
+                        className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition flex items-center gap-2 text-xs font-semibold cursor-pointer"
                     >
                         <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
                     </button>
                     <button
                         type="button"
-                        onClick={() => setIsAddModalOpen(true)}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-medium shadow-sm transition"
+                        onClick={openAddModal}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-medium shadow-sm transition cursor-pointer"
                     >
                         <Plus size={17} /> Add New Category
                     </button>
                 </div>
             </div>
 
-            {/* Category Cards Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-                {categoriesList.map((cat) => (
-                    <div
-                        key={cat.id}
-                        className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between hover:border-slate-300 transition"
-                    >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                            <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                                <Layers size={20} />
+                {categoriesList.map((cat) => {
+                    const parentCat = cat.parentCategoryId
+                        ? categoriesList.find((c) => c.id === cat.parentCategoryId)
+                        : null
+                    return (
+                        <div
+                            key={cat.id}
+                            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between hover:border-slate-300 transition gap-2"
+                        >
+                            <div className="flex items-center gap-3.5 min-w-0">
+                                <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${cat.isActive === false ? 'bg-slate-100 text-slate-400' : 'bg-indigo-50 text-indigo-600'}`}>
+                                    <Layers size={20} />
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                        <h3 className="font-bold text-slate-800 text-sm truncate">{cat.name}</h3>
+                                        {cat.isActive === false && (
+                                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-semibold">Inactive</span>
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-slate-400 truncate">
+                                        {parentCat ? `Parent: ${parentCat.name}` : (cat.description || (cat.isActive ? 'Active category' : 'Inactive'))}
+                                    </p>
+                                </div>
                             </div>
-                            <div className="min-w-0">
-                                <h3 className="font-bold text-slate-800 text-sm truncate">{cat.name}</h3>
-                                <p className="text-xs text-slate-400 truncate">
-                                    {cat.description || (cat.isActive ? 'Active category' : 'Inactive')}
-                                </p>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => openEditModal(cat)}
+                                    className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition cursor-pointer"
+                                    title="Edit Category"
+                                >
+                                    <Pencil size={15} />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleDelete(cat.id, cat.name)}
+                                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                                    title="Delete Category"
+                                >
+                                    <Trash2 size={15} />
+                                </button>
                             </div>
                         </div>
-
-                        <button
-                            type="button"
-                            onClick={() => handleDelete(cat.id, cat.name)}
-                            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition shrink-0"
-                            title="Delete Category"
-                        >
-                            <Trash2 size={16} />
-                        </button>
-                    </div>
-                ))}
+                    )
+                })}
             </div>
 
-            {/* Add Category Modal */}
-            {isAddModalOpen && (
+            {modalOpen && (
                 <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
                     <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl relative space-y-5">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <h3 className="font-bold text-slate-900">Add New Category</h3>
+                            <h3 className="font-bold text-slate-900">
+                                {editingCategory ? `Edit "${editingCategory.name}"` : 'Add New Category'}
+                            </h3>
                             <button
                                 type="button"
-                                onClick={() => setIsAddModalOpen(false)}
-                                className="text-slate-400 hover:text-slate-700"
+                                onClick={() => setModalOpen(false)}
+                                className="text-slate-400 hover:text-slate-700 cursor-pointer"
                             >
                                 <X size={20} />
                             </button>
                         </div>
 
-                        <form onSubmit={handleAddCategory} className="space-y-4">
+                        <form onSubmit={handleSaveCategory} className="space-y-4">
                             <div>
                                 <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                                     Category Name
@@ -196,10 +258,28 @@ export default function AdminCategories() {
                                     type="text"
                                     required
                                     placeholder="e.g. Smart Home, Fashion..."
-                                    value={newCategoryName}
-                                    onChange={(e) => setNewCategoryName(e.target.value)}
+                                    value={formName}
+                                    onChange={(e) => setFormName(e.target.value)}
                                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-slate-800 outline-none text-slate-800 text-sm"
                                 />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                                    Parent Category (Optional)
+                                </label>
+                                <select
+                                    value={formParentId}
+                                    onChange={(e) => setFormParentId(e.target.value)}
+                                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:border-slate-800 outline-none text-slate-800 text-sm bg-white"
+                                >
+                                    <option value="">None (Root Category)</option>
+                                    {categoriesList
+                                        .filter((c) => !editingCategory || c.id !== editingCategory.id)
+                                        .map((c) => (
+                                            <option key={c.id} value={c.id}>{c.name}</option>
+                                        ))}
+                                </select>
                             </div>
 
                             <div>
@@ -209,18 +289,28 @@ export default function AdminCategories() {
                                 <input
                                     type="text"
                                     placeholder="Short category description..."
-                                    value={newCategoryDescription}
-                                    onChange={(e) => setNewCategoryDescription(e.target.value)}
+                                    value={formDescription}
+                                    onChange={(e) => setFormDescription(e.target.value)}
                                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-slate-800 outline-none text-slate-800 text-sm"
                                 />
                             </div>
 
+                            <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={formIsActive}
+                                    onChange={(e) => setFormIsActive(e.target.checked)}
+                                    className="rounded border-slate-300 text-indigo-600"
+                                />
+                                Category is Active
+                            </label>
+
                             <button
                                 type="submit"
                                 disabled={submitting}
-                                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-medium text-sm rounded-xl transition"
+                                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-medium text-sm rounded-xl transition cursor-pointer"
                             >
-                                {submitting ? 'Saving...' : 'Save Category'}
+                                {submitting ? 'Saving...' : editingCategory ? 'Update Category' : 'Save Category'}
                             </button>
                         </form>
                     </div>

@@ -9,7 +9,10 @@ import {
     Store,
     CheckCircle2,
     Ban,
-    RefreshCw
+    RefreshCw,
+    MessageSquare,
+    X,
+    UserCheck
 } from 'lucide-react'
 
 const fallbackUsers = [
@@ -78,14 +81,27 @@ export default function AdminUsers() {
     const [searchQuery, setSearchQuery] = useState('')
     const [selectedRole, setSelectedRole] = useState('ALL')
     const [selectedStatus, setSelectedStatus] = useState('ALL')
+    const [lifecycleFilter, setLifecycleFilter] = useState('ALL')
+    const [reactivatedOnly, setReactivatedOnly] = useState(false)
     const [usersList, setUsersList] = useState([])
     const [loading, setLoading] = useState(true)
     const [updatingId, setUpdatingId] = useState(null)
 
+    // User lookup by ID
+    const [lookupUserId, setLookupUserId] = useState('')
+    const [lookupUserResult, setLookupUserResult] = useState(null)
+    const [lookingUpUser, setLookingUpUser] = useState(false)
+
+    // Merchant Appeals modal
+    const [appealsModal, setAppealsModal] = useState({ open: false, merchant: null, appeals: [], loading: false })
+
     const fetchMerchants = async () => {
         try {
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-            const res = await fetch('/api/admin/users?limit=50', {
+            const params = new URLSearchParams({ limit: '50' })
+            if (lifecycleFilter !== 'ALL') params.set('lifecycleStatus', lifecycleFilter)
+            if (reactivatedOnly) params.set('reactivatedOnly', 'true')
+            const res = await fetch(`/api/admin/users?${params.toString()}`, {
                 cache: 'no-store',
                 headers: token ? { Authorization: `Bearer ${token}` } : {},
             })
@@ -106,7 +122,48 @@ export default function AdminUsers() {
 
     useEffect(() => {
         fetchMerchants()
-    }, [])
+    }, [lifecycleFilter, reactivatedOnly])
+
+    const handleUserLookup = async (e) => {
+        e.preventDefault()
+        if (!lookupUserId.trim()) return
+        setLookingUpUser(true)
+        setLookupUserResult(null)
+        try {
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+            const res = await fetch(`/api/admin/users?userId=${encodeURIComponent(lookupUserId.trim())}`, {
+                cache: 'no-store',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success || !json?.user) {
+                throw new Error(json?.message || 'User not found')
+            }
+            setLookupUserResult(json.user)
+            toast.success('User profile loaded')
+        } catch (err) {
+            toast.error(err.message || 'User lookup failed')
+        } finally {
+            setLookingUpUser(false)
+        }
+    }
+
+    const openMerchantAppeals = async (user) => {
+        setAppealsModal({ open: true, merchant: user, appeals: [], loading: true })
+        try {
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+            const res = await fetch(`/api/admin/users?appealsFor=${encodeURIComponent(user.id)}`, {
+                cache: 'no-store',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) throw new Error(json?.message || 'Failed to load appeals')
+            setAppealsModal({ open: true, merchant: user, appeals: json.appeals || [], loading: false })
+        } catch (err) {
+            toast.error(err.message || 'Failed to load merchant appeals')
+            setAppealsModal({ open: true, merchant: user, appeals: [], loading: false })
+        }
+    }
 
     const filteredUsers = usersList.filter((user) => {
         const matchesSearch =
@@ -224,10 +281,52 @@ export default function AdminUsers() {
                 <button
                     type="button"
                     onClick={() => { setLoading(true); fetchMerchants() }}
-                    className="self-start sm:self-auto p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition flex items-center gap-2 text-xs font-semibold"
+                    className="self-start sm:self-auto p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition flex items-center gap-2 text-xs font-semibold cursor-pointer"
                 >
                     <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
                 </button>
+            </div>
+
+            {/* User ID Lookup */}
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                <form onSubmit={handleUserLookup} className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                    <div className="relative flex-1">
+                        <input
+                            type="text"
+                            value={lookupUserId}
+                            onChange={(e) => setLookupUserId(e.target.value)}
+                            placeholder="Lookup any customer/user by User UUID..."
+                            className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 focus:border-slate-800 outline-none text-sm text-slate-800"
+                        />
+                        <UserCheck size={16} className="absolute left-3.5 top-2.5 text-slate-400" />
+                    </div>
+                    <button
+                        type="submit"
+                        disabled={lookingUpUser}
+                        className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
+                    >
+                        {lookingUpUser ? 'Looking up...' : 'Lookup User'}
+                    </button>
+                </form>
+                {lookupUserResult && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div>
+                            <p className="font-bold text-slate-900">
+                                {[lookupUserResult.firstName, lookupUserResult.lastName].filter(Boolean).join(' ') || lookupUserResult.username || lookupUserResult.email}
+                            </p>
+                            <p className="text-slate-500">
+                                Email: {lookupUserResult.email} • Phone: {lookupUserResult.phone || '-'} • Role: <strong>{lookupUserResult.role}</strong> • Status: <strong>{lookupUserResult.status}</strong>
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setLookupUserResult(null)}
+                            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Filters & Search Bar */}
@@ -261,22 +360,48 @@ export default function AdminUsers() {
                 </div>
             </div>
 
-            {/* Status Filter Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'].map((st) => (
-                    <button
-                        key={st}
-                        type="button"
-                        onClick={() => setSelectedStatus(st)}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-                            selectedStatus === st
-                                ? 'bg-indigo-600 text-white shadow-xs'
-                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
+            {/* Status & Lifecycle Filter Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'].map((st) => (
+                        <button
+                            key={st}
+                            type="button"
+                            onClick={() => setSelectedStatus(st)}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                                selectedStatus === st
+                                    ? 'bg-indigo-600 text-white shadow-xs'
+                                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                            }`}
+                        >
+                            {st === 'ALL' ? 'All Statuses' : st}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="flex items-center gap-2 text-xs">
+                    <select
+                        value={lifecycleFilter}
+                        onChange={(e) => { setLoading(true); setLifecycleFilter(e.target.value) }}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700 outline-none"
                     >
-                        {st === 'ALL' ? 'All Statuses' : st}
-                    </button>
-                ))}
+                        <option value="ALL">All Lifecycles</option>
+                        <option value="ACTIVE">ACTIVE</option>
+                        <option value="INACTIVE">INACTIVE</option>
+                        <option value="PENDING_REVIEW">PENDING_REVIEW</option>
+                        <option value="SUSPENDED">SUSPENDED</option>
+                        <option value="TERMINATED">TERMINATED</option>
+                    </select>
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer bg-white border border-slate-200 px-3 py-1.5 rounded-xl">
+                        <input
+                            type="checkbox"
+                            checked={reactivatedOnly}
+                            onChange={(e) => { setLoading(true); setReactivatedOnly(e.target.checked) }}
+                            className="rounded border-slate-300 text-indigo-600"
+                        />
+                        Reactivated Only
+                    </label>
+                </div>
             </div>
 
             {/* Users Table */}
@@ -394,6 +519,15 @@ export default function AdminUsers() {
                                                             Reject
                                                         </button>
                                                     )}
+                                                    {user.isBackend && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openMerchantAppeals(user)}
+                                                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition inline-flex items-center gap-1 cursor-pointer"
+                                                        >
+                                                            <MessageSquare size={12} /> Appeals
+                                                        </button>
+                                                    )}
                                                     {(!user.isBackend || user.rawStatus === 'APPROVED' || user.rawStatus === 'SUSPENDED') && (
                                                         <button
                                                             type="button"
@@ -418,6 +552,37 @@ export default function AdminUsers() {
                     </table>
                 </div>
             </div>
+
+            {appealsModal.open && (
+                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h3 className="font-bold text-slate-900">Merchant Appeals: {appealsModal.merchant?.name}</h3>
+                            <button type="button" onClick={() => setAppealsModal({ open: false, merchant: null, appeals: [], loading: false })} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        {appealsModal.loading ? (
+                            <p className="text-xs text-slate-400 py-4 text-center">Loading appeals...</p>
+                        ) : appealsModal.appeals.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-4 text-center">No appeals submitted by this merchant.</p>
+                        ) : (
+                            <div className="space-y-3">
+                                {appealsModal.appeals.map((a) => (
+                                    <div key={a.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-bold text-indigo-700">{a.status}</span>
+                                            <span className="text-slate-400">{a.createdAt ? new Date(a.createdAt).toLocaleDateString() : ''}</span>
+                                        </div>
+                                        <p className="text-slate-800">{a.reason}</p>
+                                        {a.adminComment && <p className="text-slate-500">Admin Note: {a.adminComment}</p>}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     )
 }

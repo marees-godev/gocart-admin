@@ -18,9 +18,18 @@ import {
     HelpCircle,
     Building2,
     Calendar,
+    MessageSquare,
 } from 'lucide-react'
 import StoreInfo from '@/components/admin/StoreInfo'
 import Loading from '@/components/Loading'
+
+function authHeaders() {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    return {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }
+}
 
 const REJECTION_TEMPLATES = [
     'Incomplete documentation or unverified business details',
@@ -41,12 +50,30 @@ export default function AdminApprove() {
     const [rejectModalOpen, setRejectModalOpen] = useState(false)
     const [selectedStore, setSelectedStore] = useState(null)
     const [rejectReason, setRejectReason] = useState('')
+    const [appealsModal, setAppealsModal] = useState({ open: false, store: null, appeals: [], loading: false })
+
+    const openAppealsModal = async (store) => {
+        setAppealsModal({ open: true, store, appeals: [], loading: true })
+        try {
+            const res = await fetch(`/api/admin/stores/appeals?storeId=${encodeURIComponent(store.id)}`, {
+                headers: authHeaders(),
+                cache: 'no-store',
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) throw new Error(json?.message || 'Failed to load appeals')
+            setAppealsModal({ open: true, store, appeals: json.appeals || [], loading: false })
+        } catch (err) {
+            toast.error(err.message || 'Failed to load store appeals')
+            setAppealsModal({ open: true, store, appeals: [], loading: false })
+        }
+    }
 
     // Fetch pending stores from the API
     const fetchStores = async () => {
         setLoading(true)
         try {
             const res = await fetch('/api/admin/stores/pending?status=ALL', {
+                headers: authHeaders(),
                 cache: 'no-store',
             })
             const data = await res.json()
@@ -81,7 +108,7 @@ export default function AdminApprove() {
         try {
             const res = await fetch('/api/admin/stores/action', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders(),
                 body: JSON.stringify({
                     storeId: store.id,
                     action: 'approve',
@@ -120,7 +147,7 @@ export default function AdminApprove() {
         try {
             const res = await fetch('/api/admin/stores/action', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders(),
                 body: JSON.stringify({
                     storeId: store.id,
                     action: 'suspend',
@@ -156,7 +183,7 @@ export default function AdminApprove() {
         try {
             const res = await fetch('/api/admin/stores/action', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders(),
                 body: JSON.stringify({
                     storeId: store.id,
                     action: 'unsuspend',
@@ -199,7 +226,7 @@ export default function AdminApprove() {
         try {
             const res = await fetch('/api/admin/stores/action', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders(),
                 body: JSON.stringify({
                     storeId: selectedStore.id,
                     action: 'reject',
@@ -479,6 +506,14 @@ export default function AdminApprove() {
 
                                 {/* Action Buttons */}
                                 <div className="flex items-center flex-wrap gap-2 pt-2 md:pt-0 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => openAppealsModal(store)}
+                                        className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                        <MessageSquare size={14} />
+                                        <span>Appeals</span>
+                                    </button>
                                     {st === 'APPROVED' ? (
                                         <>
                                             <div className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold">
@@ -688,6 +723,37 @@ export default function AdminApprove() {
                                 <span>Confirm Rejection</span>
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {appealsModal.open && (
+                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl max-w-lg w-full border border-slate-200 shadow-2xl p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h3 className="font-bold text-slate-900">Store Appeals: {appealsModal.store?.name}</h3>
+                            <button type="button" onClick={() => setAppealsModal({ open: false, store: null, appeals: [], loading: false })} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        {appealsModal.loading ? (
+                            <p className="text-xs text-slate-400 py-4 text-center">Loading appeals...</p>
+                        ) : appealsModal.appeals.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-4 text-center">No appeals submitted for this store.</p>
+                        ) : (
+                            <div className="space-y-3">
+                                {appealsModal.appeals.map((a) => (
+                                    <div key={a.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-bold text-indigo-700">{a.status}</span>
+                                            <span className="text-slate-400">{a.createdAt ? new Date(a.createdAt).toLocaleDateString() : ''}</span>
+                                        </div>
+                                        <p className="text-slate-800">{a.reason}</p>
+                                        {a.adminComment && <p className="text-slate-500">Admin Note: {a.adminComment}</p>}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

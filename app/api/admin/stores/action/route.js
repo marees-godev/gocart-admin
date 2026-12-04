@@ -5,6 +5,7 @@ import {
     REJECT_STORE_MUTATION,
     SUSPEND_STORE_MUTATION,
     UNSUSPEND_STORE_MUTATION,
+    CLOSE_STORE_MUTATION,
 } from '@/lib/graphql/store'
 
 const ADMIN_KEY = process.env.ADMIN_KEY
@@ -29,10 +30,10 @@ export async function POST(request) {
         }
 
         const normalizedAction = (action || '').toLowerCase()
-        const validActions = ['approve', 'reject', 'suspend', 'unsuspend']
+        const validActions = ['approve', 'reject', 'suspend', 'unsuspend', 'close']
         if (!validActions.includes(normalizedAction)) {
             return NextResponse.json(
-                { success: false, message: 'Action must be one of: approve, reject, suspend, unsuspend' },
+                { success: false, message: 'Action must be one of: approve, reject, suspend, unsuspend, close' },
                 { status: 400 }
             )
         }
@@ -54,6 +55,9 @@ export async function POST(request) {
             variables = { id: storeId, reason: (reason && reason.trim()) || 'Suspended by administrator' }
         } else if (normalizedAction === 'unsuspend') {
             query = UNSUSPEND_STORE_MUTATION
+            variables = { id: storeId, ...(reason && reason.trim() ? { reason: reason.trim() } : {}) }
+        } else if (normalizedAction === 'close') {
+            query = CLOSE_STORE_MUTATION
             variables = { id: storeId, ...(reason && reason.trim() ? { reason: reason.trim() } : {}) }
         }
 
@@ -91,6 +95,7 @@ export async function POST(request) {
             reject: 'rejectStore',
             suspend: 'suspendStore',
             unsuspend: 'unsuspendStore',
+            close: 'closeStore',
         }
         const updatedStore = result.data?.[resultKeyMap[normalizedAction]]
 
@@ -99,6 +104,7 @@ export async function POST(request) {
             reject: `Store "${updatedStore?.name || storeId}" application was rejected.`,
             suspend: `Store "${updatedStore?.name || storeId}" has been suspended.`,
             unsuspend: `Store "${updatedStore?.name || storeId}" has been reactivated.`,
+            close: `Store "${updatedStore?.name || storeId}" has been closed.`,
         }
 
         return NextResponse.json({

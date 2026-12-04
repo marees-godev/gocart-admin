@@ -2,17 +2,18 @@
 
 import { useEffect, useState } from "react"
 import toast from "react-hot-toast"
-import { Store, RefreshCw } from "lucide-react"
+import { Store, RefreshCw, MessageSquare, X } from "lucide-react"
 import { storesDummyData } from "@/assets/assets"
 import StoreInfo from "@/components/admin/StoreInfo"
 import Loading from "@/components/Loading"
 import { graphqlRequest } from "@/lib/apiClient"
-import { GET_ALL_STORES_QUERY, CLOSE_STORE_MUTATION } from "@/lib/graphql/store"
+import { GET_ALL_STORES_QUERY } from "@/lib/graphql/store"
 
 export default function AdminStores() {
     const [stores, setStores] = useState([])
     const [loading, setLoading] = useState(true)
     const [updatingId, setUpdatingId] = useState(null)
+    const [appealsModal, setAppealsModal] = useState({ open: false, store: null, appeals: [], loading: false })
 
     const fetchStores = async () => {
         try {
@@ -49,7 +50,7 @@ export default function AdminStores() {
 
     const toggleIsActive = async (store) => {
         if (updatingId) return
-        const isCurrentlyActive = store.isActive !== false && store.approvalStatus !== 'SUSPENDED'
+        const isCurrentlyActive = (store.approvalStatus || '').toUpperCase() !== 'SUSPENDED'
         const action = isCurrentlyActive ? 'suspend' : 'unsuspend'
         setUpdatingId(store.id)
 
@@ -90,6 +91,23 @@ export default function AdminStores() {
             toast.error(err.message || 'Failed to update store status')
         } finally {
             setUpdatingId(null)
+        }
+    }
+
+    const openAppealsModal = async (store) => {
+        setAppealsModal({ open: true, store, appeals: [], loading: true })
+        try {
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+            const res = await fetch(`/api/admin/stores/appeals?storeId=${encodeURIComponent(store.id)}`, {
+                cache: 'no-store',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) throw new Error(json?.message || 'Failed to load appeals')
+            setAppealsModal({ open: true, store, appeals: json.appeals || [], loading: false })
+        } catch (err) {
+            toast.error(err.message || 'Failed to load store appeals')
+            setAppealsModal({ open: true, store, appeals: [], loading: false })
         }
     }
 
@@ -140,18 +158,35 @@ export default function AdminStores() {
                                         className="sr-only peer"
                                         disabled={updatingId === store.id}
                                         onChange={() => toggleIsActive(store)}
-                                        checked={store.isActive !== false && store.approvalStatus !== 'SUSPENDED'}
+                                        checked={(store.approvalStatus || '').toUpperCase() !== 'SUSPENDED'}
                                     />
                                     <div className="w-9 h-5 bg-slate-300 rounded-full peer peer-checked:bg-emerald-600 transition-colors duration-200"></div>
                                     <span className="dot absolute left-1 top-1 w-3 h-3 bg-white rounded-full transition-transform duration-200 ease-in-out peer-checked:translate-x-4"></span>
                                 </label>
                                 <button
                                     type="button"
+                                    onClick={() => openAppealsModal(store)}
+                                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 cursor-pointer flex items-center gap-1"
+                                >
+                                    <MessageSquare size={12} /> Appeals
+                                </button>
+                                <button
+                                    type="button"
                                     onClick={async () => {
                                         const reason = prompt(`Close store "${store.name}" permanently? Enter reason:`)
                                         if (!reason) return
                                         try {
-                                            await graphqlRequest(CLOSE_STORE_MUTATION, { id: store.id, reason })
+                                            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+                                            const res = await fetch('/api/admin/stores/action', {
+                                                method: 'POST',
+                                                headers: {
+                                                    'Content-Type': 'application/json',
+                                                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                                                },
+                                                body: JSON.stringify({ storeId: store.id, action: 'close', reason }),
+                                            })
+                                            const json = await res.json().catch(() => null)
+                                            if (!res.ok || !json?.success) throw new Error(json?.message || 'Failed to close store')
                                             setStores((prev) => prev.filter((s) => s.id !== store.id))
                                             toast.success('Store closed')
                                         } catch (err) {
@@ -172,6 +207,37 @@ export default function AdminStores() {
                     <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
                         No active stores are currently registered on the platform.
                     </p>
+                </div>
+            )}
+
+            {appealsModal.open && (
+                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h3 className="font-bold text-slate-900">Store Appeals: {appealsModal.store?.name}</h3>
+                            <button type="button" onClick={() => setAppealsModal({ open: false, store: null, appeals: [], loading: false })} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        {appealsModal.loading ? (
+                            <p className="text-xs text-slate-400 py-4 text-center">Loading appeals...</p>
+                        ) : appealsModal.appeals.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-4 text-center">No appeals submitted for this store.</p>
+                        ) : (
+                            <div className="space-y-3">
+                                {appealsModal.appeals.map((a) => (
+                                    <div key={a.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-bold text-indigo-700">{a.status}</span>
+                                            <span className="text-slate-400">{a.createdAt ? new Date(a.createdAt).toLocaleDateString() : ''}</span>
+                                        </div>
+                                        <p className="text-slate-800">{a.reason}</p>
+                                        {a.adminComment && <p className="text-slate-500">Admin Note: {a.adminComment}</p>}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 </div>
             )}
         </div>

@@ -4,6 +4,7 @@ import {
     GET_ORDER_BY_ID_QUERY,
     GET_ORDERS_BY_USER_QUERY,
     UPDATE_ORDER_STATUS_MUTATION,
+    CONFIRM_ORDER_MUTATION,
 } from '@/lib/graphql/order'
 
 const ADMIN_KEY = process.env.ADMIN_KEY
@@ -69,17 +70,19 @@ export async function GET(request) {
 export async function PATCH(request) {
     try {
         const body = await request.json().catch(() => null)
-        if (!body?.id || !body?.status) {
-            return NextResponse.json({ success: false, message: 'Order id and status are required' }, { status: 400 })
+        if (!body?.id || (!body?.status && body?.action !== 'confirm')) {
+            return NextResponse.json({ success: false, message: 'Order id and status (or confirm action) are required' }, { status: 400 })
         }
+
+        const isConfirm = body.action === 'confirm'
+        const query = isConfirm ? CONFIRM_ORDER_MUTATION : UPDATE_ORDER_STATUS_MUTATION
+        const variables = isConfirm ? { id: body.id } : { id: body.id, status: body.status }
+        const resultKey = isConfirm ? 'confirmOrder' : 'updateOrderStatus'
 
         const response = await fetch(GRAPHQL_ENDPOINT, {
             method: 'POST',
             headers: buildHeaders(request),
-            body: JSON.stringify({
-                query: UPDATE_ORDER_STATUS_MUTATION,
-                variables: { id: body.id, status: body.status },
-            }),
+            body: JSON.stringify({ query, variables }),
             cache: 'no-store',
         })
 
@@ -91,7 +94,7 @@ export async function PATCH(request) {
 
         return NextResponse.json({
             success: true,
-            order: result?.data?.updateOrderStatus,
+            order: result?.data?.[resultKey],
         })
     } catch (err) {
         console.error('API Error in PATCH /api/admin/orders:', err)

@@ -4,6 +4,7 @@ import {
     GET_MERCHANTS_QUERY,
     GET_USER_BY_ID_QUERY,
     UPDATE_MERCHANT_STATUS_MUTATION,
+    GET_MERCHANT_APPEALS_QUERY,
 } from '@/lib/graphql/merchant'
 
 const ADMIN_KEY = process.env.ADMIN_KEY
@@ -23,7 +24,30 @@ export async function GET(request) {
         const limit = parseInt(searchParams.get('limit') || '50', 10)
         const offset = parseInt(searchParams.get('offset') || '0', 10)
         const statusFilter = searchParams.get('status') || undefined
+        const lifecycleStatus = searchParams.get('lifecycleStatus') || undefined
+        const reactivatedOnly = searchParams.get('reactivatedOnly') === 'true' ? true : undefined
         const userId = searchParams.get('userId')
+        const appealsFor = searchParams.get('appealsFor')
+
+        if (appealsFor) {
+            const response = await fetch(GRAPHQL_ENDPOINT, {
+                method: 'POST',
+                headers: buildHeaders(request),
+                body: JSON.stringify({
+                    query: GET_MERCHANT_APPEALS_QUERY,
+                    variables: { merchantId: appealsFor },
+                }),
+                cache: 'no-store',
+            })
+
+            const result = await response.json().catch(() => null)
+            if (!response.ok || result?.errors?.length) {
+                const msg = result?.errors?.map((e) => e.message).join(', ') || `Backend returned HTTP ${response.status}`
+                return NextResponse.json({ success: false, message: msg }, { status: response.ok ? 400 : response.status })
+            }
+
+            return NextResponse.json({ success: true, appeals: result?.data?.merchantAppeals || [] })
+        }
 
         if (userId) {
             const response = await fetch(GRAPHQL_ENDPOINT, {
@@ -54,6 +78,8 @@ export async function GET(request) {
                     limit,
                     offset,
                     ...(statusFilter ? { status: statusFilter } : {}),
+                    ...(lifecycleStatus ? { lifecycleStatus } : {}),
+                    ...(reactivatedOnly !== undefined ? { reactivatedOnly } : {}),
                 },
             }),
             cache: 'no-store',

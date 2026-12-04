@@ -52,6 +52,7 @@ export async function GET(request) {
 
         const productsData = result?.data?.products
         const storesData = result?.data?.stores
+        const popularProductsData = result?.data?.popularProducts
 
         // Extract counts if returned by BE
         const productsCount = (productsData?.total !== undefined && productsData?.total !== null)
@@ -71,7 +72,8 @@ export async function GET(request) {
                 revenue: null, // Fall back to default if BE has no revenue
                 allOrders: null, // Fall back to default if BE has no chart data
                 rawProducts: productsData?.products || [],
-                rawStores: storesData?.stores || []
+                rawStores: storesData?.stores || [],
+                popularProducts: popularProductsData?.products || [],
             }
         })
     } catch (err) {

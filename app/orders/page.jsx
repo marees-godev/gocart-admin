@@ -10,8 +10,14 @@ import {
     Truck
 } from 'lucide-react'
 import { assets, orderDummyData } from '@/assets/assets'
-import { graphqlRequest } from '@/lib/apiClient'
-import { GET_DELIVERY_BY_ORDER_QUERY, CANCEL_DELIVERY_MUTATION } from '@/lib/graphql/delivery'
+
+function authHeaders() {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    return {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }
+}
 
 function normalizeOrder(o) {
     let parsedAddr = null
@@ -61,9 +67,13 @@ export default function AdminMasterOrders() {
         setModalDelivery(null)
         setLoadingDelivery(true)
         try {
-            const res = await graphqlRequest(GET_DELIVERY_BY_ORDER_QUERY, { orderId: String(order.id) })
-            if (res?.deliveryByOrder) {
-                setModalDelivery(res.deliveryByOrder)
+            const res = await fetch(`/api/admin/deliveries?orderId=${encodeURIComponent(String(order.id))}`, {
+                headers: authHeaders(),
+                cache: 'no-store',
+            })
+            const json = await res.json().catch(() => null)
+            if (res.ok && json?.delivery) {
+                setModalDelivery(json.delivery)
             }
         } catch {
             // no delivery yet
@@ -76,13 +86,43 @@ export default function AdminMasterOrders() {
         const reason = prompt('Enter reason for cancelling delivery:')
         if (!reason) return
         try {
-            const res = await graphqlRequest(CANCEL_DELIVERY_MUTATION, { id: String(deliveryId), reason })
-            if (res?.cancelDelivery) {
-                setModalDelivery(prev => prev ? { ...prev, status: res.cancelDelivery.status || 'CANCELLED' } : prev)
-                toast.success('Delivery cancelled')
+            const res = await fetch('/api/admin/deliveries', {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({ id: String(deliveryId), action: 'cancel', reason }),
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.message || 'Failed to cancel delivery')
             }
+            setModalDelivery(prev => prev ? { ...prev, status: json.delivery?.status || 'CANCELLED' } : prev)
+            toast.success('Delivery cancelled')
         } catch (err) {
             toast.error(err.message || 'Failed to cancel delivery')
+        }
+    }
+
+    const handleConfirmOrder = async (orderId) => {
+        if (updatingStatus) return
+        setUpdatingStatus(true)
+        try {
+            const res = await fetch('/api/admin/orders', {
+                method: 'PATCH',
+                headers: authHeaders(),
+                body: JSON.stringify({ id: orderId, action: 'confirm' }),
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.message || 'Failed to confirm order')
+            }
+            const nextStatus = json.order?.orderStatus || json.order?.status || 'CONFIRMED'
+            setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o)))
+            setActiveModalOrder((prev) => (prev && prev.id === orderId ? { ...prev, status: nextStatus } : prev))
+            toast.success('Order confirmed')
+        } catch (err) {
+            toast.error(err.message || 'Failed to confirm order')
+        } finally {
+            setUpdatingStatus(false)
         }
     }
 
@@ -367,18 +407,30 @@ export default function AdminMasterOrders() {
                         </div>
 
                         {/* Status Update */}
-                        <div className="flex items-center justify-between bg-slate-50 p-3.5 rounded-2xl text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3.5 rounded-2xl text-xs">
                             <span className="font-bold text-slate-700">Order Status:</span>
-                            <select
-                                value={activeModalOrder.status}
-                                disabled={updatingStatus}
-                                onChange={(e) => handleStatusUpdate(activeModalOrder.id, e.target.value)}
-                                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800 outline-none"
-                            >
-                                {['CREATED', 'CONFIRMED', 'ORDER_PLACED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((st) => (
-                                    <option key={st} value={st}>{st}</option>
-                                ))}
-                            </select>
+                            <div className="flex items-center gap-2">
+                                {activeModalOrder.status !== 'CONFIRMED' && activeModalOrder.status !== 'DELIVERED' && activeModalOrder.status !== 'CANCELLED' && (
+                                    <button
+                                        type="button"
+                                        disabled={updatingStatus}
+                                        onClick={() => handleConfirmOrder(activeModalOrder.id)}
+                                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition cursor-pointer disabled:opacity-50"
+                                    >
+                                        Confirm Order
+                                    </button>
+                                )}
+                                <select
+                                    value={activeModalOrder.status}
+                                    disabled={updatingStatus}
+                                    onChange={(e) => handleStatusUpdate(activeModalOrder.id, e.target.value)}
+                                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800 outline-none"
+                                >
+                                    {['CREATED', 'CONFIRMED', 'ORDER_PLACED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((st) => (
+                                        <option key={st} value={st}>{st}</option>
+                                    ))}
+                                </select>
+                            </div>
                         </div>
 
                         {/* Delivery Partner & Tracking */}
@@ -429,7 +481,7 @@ export default function AdminMasterOrders() {
                                 <h4 className="font-bold text-slate-800 mb-1">Customer Details</h4>
                                 <p><span className="font-semibold">Name:</span> {activeModalOrder.user?.name}</p>
                                 <p><span className="font-semibold">Email:</span> {activeModalOrder.user?.email || '-'}</p>
-                                <p><span className="font-semibold">Phone:</span> {activeModalOrder.address?.phone || '-'}</p>
+                                <p><span className="font-semibold">Phone:</span> {activeModalOrder.address?.contact_number || activeModalOrder.address?.phone || '-'}</p>
                             </div>
                             <div>
                                 <h4 className="font-bold text-slate-800 mb-1">Shipping Address</h4>

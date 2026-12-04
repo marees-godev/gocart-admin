@@ -5,6 +5,7 @@ import {
     APPROVE_RETURN_MUTATION,
     REJECT_RETURN_MUTATION,
     UPDATE_RETURN_STATUS_MUTATION,
+    VERIFY_PRODUCT_MUTATION,
 } from '@/lib/graphql/return'
 
 const ADMIN_KEY = process.env.ADMIN_KEY
@@ -54,7 +55,7 @@ export async function GET(request) {
 export async function POST(request) {
     try {
         const body = await request.json().catch(() => null)
-        const { id, action, reason, status: nextStatus } = body || {}
+        const { id, action, reason, status: nextStatus, condition, isApproved, notes } = body || {}
 
         if (!id || !action) {
             return NextResponse.json({ success: false, message: 'id and action are required' }, { status: 400 })
@@ -79,6 +80,17 @@ export async function POST(request) {
             query = UPDATE_RETURN_STATUS_MUTATION
             variables = { id, status: nextStatus, ...(reason ? { rejectionReason: reason } : {}) }
             resultKey = 'updateReturnStatus'
+        } else if (normalized === 'verify') {
+            query = VERIFY_PRODUCT_MUTATION
+            variables = {
+                input: {
+                    returnId: id,
+                    condition: condition || 'GOOD',
+                    isApproved: isApproved !== undefined ? Boolean(isApproved) : true,
+                    ...(notes ? { notes } : {}),
+                },
+            }
+            resultKey = 'verifyProduct'
         } else if (normalized !== 'approve') {
             return NextResponse.json({ success: false, message: 'Invalid action' }, { status: 400 })
         }

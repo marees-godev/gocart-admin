@@ -10,12 +10,6 @@ import {
     X
 } from 'lucide-react'
 import Loading from '@/components/Loading'
-import { graphqlRequest } from '@/lib/apiClient'
-import {
-    GET_EXCHANGE_QUERY,
-    VERIFY_EXCHANGE_PRODUCT_MUTATION,
-    RESOLVE_EXCHANGE_MISMATCH_MUTATION
-} from '@/lib/graphql/return'
 
 function authHeaders() {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
@@ -43,12 +37,16 @@ export default function AdminReturns() {
         if (!exchangeLookupId.trim()) return
         setLoadingExchange(true)
         try {
-            const res = await graphqlRequest(GET_EXCHANGE_QUERY, { id: exchangeLookupId.trim() })
-            if (res?.exchange) {
-                setExchangeData(res.exchange)
+            const res = await fetch(`/api/admin/exchanges?id=${encodeURIComponent(exchangeLookupId.trim())}`, {
+                headers: authHeaders(),
+                cache: 'no-store',
+            })
+            const json = await res.json().catch(() => null)
+            if (res.ok && json?.exchange) {
+                setExchangeData(json.exchange)
                 toast.success('Exchange loaded')
             } else {
-                toast.error('Exchange not found')
+                toast.error(json?.message || 'Exchange not found')
             }
         } catch (err) {
             toast.error(err.message || 'Exchange lookup failed')
@@ -60,11 +58,20 @@ export default function AdminReturns() {
     const handleResolveExchange = async (action) => {
         if (!exchangeData?.id) return
         try {
-            const res = await graphqlRequest(RESOLVE_EXCHANGE_MISMATCH_MUTATION, {
-                input: { exchangeId: exchangeData.id, action }
+            const res = await fetch('/api/admin/exchanges', {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    mode: 'resolve',
+                    input: { exchangeId: exchangeData.id, action },
+                }),
             })
-            if (res?.resolveExchangeMismatch) {
-                setExchangeData((prev) => ({ ...prev, ...res.resolveExchangeMismatch }))
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.message || 'Failed to resolve exchange')
+            }
+            if (json.exchange) {
+                setExchangeData((prev) => ({ ...prev, ...json.exchange }))
                 toast.success(`Exchange updated: ${action}`)
             }
         } catch (err) {
@@ -92,14 +99,14 @@ export default function AdminReturns() {
         fetchReturns(statusFilter)
     }, [statusFilter])
 
-    const handleAction = async (id, action, reason = '', nextStatus = '') => {
+    const handleAction = async (id, action, reason = '', nextStatus = '', extra = {}) => {
         if (actingId) return
         setActingId(id)
         try {
             const res = await fetch('/api/admin/returns', {
                 method: 'POST',
                 headers: authHeaders(),
-                body: JSON.stringify({ id, action, reason, status: nextStatus }),
+                body: JSON.stringify({ id, action, reason, status: nextStatus, ...extra }),
             })
             const json = await res.json().catch(() => null)
             if (!res.ok || !json?.success) {
@@ -194,9 +201,19 @@ export default function AdminReturns() {
                                             ${Number(ret.refundAmount || 0).toFixed(2)}
                                         </td>
                                         <td className="py-4 px-6">
-                                            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                                                {ret.status}
-                                            </span>
+                                            <select
+                                                value={ret.status}
+                                                disabled={actingId === ret.id}
+                                                onChange={(e) => handleAction(ret.id, 'update_status', '', e.target.value)}
+                                                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 outline-none"
+                                            >
+                                                {!STATUS_FILTERS.includes(ret.status) && (
+                                                    <option value={ret.status}>{ret.status}</option>
+                                                )}
+                                                {['RETURN_REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'PICKUP_SCHEDULED', 'PICKED_UP', 'RECEIVED', 'VERIFIED', 'REFUND_INITIATED', 'COMPLETED', 'CANCELLED'].map((st) => (
+                                                    <option key={st} value={st}>{st}</option>
+                                                ))}
+                                            </select>
                                         </td>
                                         <td className="py-4 px-6 text-right">
                                             <div className="inline-flex items-center gap-2">
@@ -204,15 +221,23 @@ export default function AdminReturns() {
                                                     type="button"
                                                     disabled={actingId === ret.id}
                                                     onClick={() => handleAction(ret.id, 'approve')}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition"
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition cursor-pointer"
                                                 >
                                                     <CheckCircle2 size={13} /> Approve
                                                 </button>
                                                 <button
                                                     type="button"
                                                     disabled={actingId === ret.id}
+                                                    onClick={() => handleAction(ret.id, 'verify', '', '', { condition: 'GOOD', isApproved: true, notes: 'Verified by Admin' })}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition cursor-pointer"
+                                                >
+                                                    Verify
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={actingId === ret.id}
                                                     onClick={() => setRejectTarget(ret)}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition"
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition cursor-pointer"
                                                 >
                                                     <XCircle size={13} /> Reject
                                                 </button>

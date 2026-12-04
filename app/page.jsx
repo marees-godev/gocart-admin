@@ -20,6 +20,7 @@ export default function AdminDashboard() {
         orders: dummyAdminDashboardData.orders,
         stores: dummyAdminDashboardData.stores,
         allOrders: dummyAdminDashboardData.allOrders,
+        popularProducts: [],
     })
 
     const dashboardCardsData = [
@@ -67,6 +68,7 @@ export default function AdminDashboard() {
                             orders: null,
                             revenue: null,
                             allOrders: null,
+                            popularProducts: gqlData.popularProducts?.products || [],
                         }
                     }
                 } catch (gqlErr) {
@@ -101,6 +103,7 @@ export default function AdminDashboard() {
                 orders: finalOrders,
                 revenue: finalRevenue,
                 allOrders: finalAllOrders,
+                popularProducts: Array.isArray(beData?.popularProducts) ? beData.popularProducts : [],
             })
         } catch (error) {
             console.error('Error fetching admin dashboard data:', error)
@@ -153,6 +156,23 @@ export default function AdminDashboard() {
 
             {/* Area Chart */}
             <OrdersAreaChart allOrders={dashboardData.allOrders} />
+
+            {/* Popular Products (30-day personalization trend) */}
+            {dashboardData.popularProducts && dashboardData.popularProducts.length > 0 && (
+                <div className="mt-8 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
+                    <h2 className="text-sm font-bold text-slate-800 mb-3">
+                        Popular Products (30-Day Activity Score)
+                    </h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {dashboardData.popularProducts.map((item, idx) => (
+                            <div key={item.productId || idx} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                                <span className="font-mono text-slate-700 truncate">#{idx + 1} • {item.productId}</span>
+                                <span className="font-bold text-indigo-600 shrink-0 ml-2">Score: {Number(item.popularityScore || 0).toFixed(1)}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     )
 }

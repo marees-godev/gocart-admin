@@ -11,6 +11,7 @@ import {
     LayersIcon,
     SettingsIcon,
     TruckIcon,
+    PackageCheckIcon,
     RotateCcwIcon,
     FlagIcon,
     ShoppingBagIcon
@@ -27,6 +28,7 @@ const AdminSidebar = () => {
         { name: 'Live Stores', href: '/stores', icon: StoreIcon },
         { name: 'Approve Stores', href: '/approve', icon: ShieldCheckIcon },
         { name: 'Master Orders', href: '/orders', icon: LayoutListIcon },
+        { name: 'Deliveries', href: '/deliveries', icon: PackageCheckIcon },
         { name: 'Returns & Refunds', href: '/returns', icon: RotateCcwIcon },
         { name: 'Products', href: '/products', icon: ShoppingBagIcon },
         { name: 'Categories', href: '/categories', icon: LayersIcon },

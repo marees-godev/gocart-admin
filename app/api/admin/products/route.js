@@ -25,13 +25,14 @@ export async function GET(request) {
         const categoryId = searchParams.get('categoryId') || undefined
         const storeId = searchParams.get('storeId') || undefined
         const statusFilter = searchParams.get('status') || undefined
+        const search = searchParams.get('search')?.trim() || undefined
 
         const response = await fetch(GRAPHQL_ENDPOINT, {
             method: 'POST',
             headers: buildHeaders(request),
             body: JSON.stringify({
                 query: GET_PRODUCTS_QUERY,
-                variables: { limit, offset, categoryId, storeId, status: statusFilter },
+                variables: { limit, offset, categoryId, storeId, status: statusFilter, search },
             }),
             cache: 'no-store',
         })
