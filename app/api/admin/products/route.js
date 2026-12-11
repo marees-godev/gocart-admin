@@ -4,6 +4,7 @@ import {
     GET_PRODUCTS_QUERY,
     UPDATE_PRODUCT_MUTATION,
     DELETE_PRODUCT_MUTATION,
+    DELETE_PRODUCT_VARIANT_MUTATION,
 } from '@/lib/graphql/product'
 
 const ADMIN_KEY = process.env.ADMIN_KEY
@@ -27,12 +28,21 @@ export async function GET(request) {
         const statusFilter = searchParams.get('status') || undefined
         const search = searchParams.get('search')?.trim() || undefined
 
+        const filter = {
+            limit,
+            offset,
+            ...(categoryId ? { categoryId } : {}),
+            ...(storeId ? { storeId } : {}),
+            ...(statusFilter ? { status: statusFilter } : {}),
+            ...(search ? { search } : {}),
+        }
+
         const response = await fetch(GRAPHQL_ENDPOINT, {
             method: 'POST',
             headers: buildHeaders(request),
             body: JSON.stringify({
                 query: GET_PRODUCTS_QUERY,
-                variables: { limit, offset, categoryId, storeId, status: statusFilter, search },
+                variables: { filter },
             }),
             cache: 'no-store',
         })
@@ -87,16 +97,21 @@ export async function DELETE(request) {
     try {
         const { searchParams } = new URL(request.url)
         const id = searchParams.get('id')
+        const variantId = searchParams.get('variantId')
         if (!id) {
             return NextResponse.json({ success: false, message: 'Product id is required' }, { status: 400 })
         }
+
+        const query = variantId ? DELETE_PRODUCT_VARIANT_MUTATION : DELETE_PRODUCT_MUTATION
+        const variables = variantId ? { productId: id, id: variantId } : { id }
+        const resultKey = variantId ? 'deleteProductVariant' : 'deleteProduct'
 
         const response = await fetch(GRAPHQL_ENDPOINT, {
             method: 'POST',
             headers: buildHeaders(request),
             body: JSON.stringify({
-                query: DELETE_PRODUCT_MUTATION,
-                variables: { id },
+                query,
+                variables,
             }),
             cache: 'no-store',
         })
@@ -108,8 +123,8 @@ export async function DELETE(request) {
         }
 
         return NextResponse.json({
-            success: result?.data?.deleteProduct?.success ?? true,
-            message: result?.data?.deleteProduct?.message || 'Product deleted',
+            success: result?.data?.[resultKey]?.success ?? true,
+            message: result?.data?.[resultKey]?.message || (variantId ? 'Variant deleted' : 'Product deleted'),
         })
     } catch (err) {
         console.error('API Error in DELETE /api/admin/products:', err)

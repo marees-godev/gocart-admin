@@ -90,6 +90,7 @@ export default function AdminUsers() {
     // User lookup by ID
     const [lookupUserId, setLookupUserId] = useState('')
     const [lookupUserResult, setLookupUserResult] = useState(null)
+    const [lookupAddresses, setLookupAddresses] = useState([])
     const [lookingUpUser, setLookingUpUser] = useState(false)
 
     // Merchant Appeals modal
@@ -108,13 +109,13 @@ export default function AdminUsers() {
             const json = await res.json().catch(() => null)
             if (res.ok && json?.success && Array.isArray(json.merchants)) {
                 const mapped = json.merchants.map(mapMerchantToRow)
-                setUsersList(mapped.length > 0 ? mapped : fallbackUsers)
+                setUsersList(mapped)
             } else {
                 throw new Error(json?.message || 'Failed to load merchants')
             }
         } catch (err) {
-            console.warn('Failed to fetch merchants from backend, using fallback:', err)
-            setUsersList(fallbackUsers)
+            toast.error(err.message || 'Failed to load merchants')
+            setUsersList([])
         } finally {
             setLoading(false)
         }
@@ -129,6 +130,7 @@ export default function AdminUsers() {
         if (!lookupUserId.trim()) return
         setLookingUpUser(true)
         setLookupUserResult(null)
+        setLookupAddresses([])
         try {
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
             const res = await fetch(`/api/admin/users?userId=${encodeURIComponent(lookupUserId.trim())}`, {
@@ -140,6 +142,7 @@ export default function AdminUsers() {
                 throw new Error(json?.message || 'User not found')
             }
             setLookupUserResult(json.user)
+            setLookupAddresses(Array.isArray(json.addresses) ? json.addresses : [])
             toast.success('User profile loaded')
         } catch (err) {
             toast.error(err.message || 'User lookup failed')
@@ -309,22 +312,40 @@ export default function AdminUsers() {
                     </button>
                 </form>
                 {lookupUserResult && (
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-                        <div>
-                            <p className="font-bold text-slate-900">
-                                {[lookupUserResult.firstName, lookupUserResult.lastName].filter(Boolean).join(' ') || lookupUserResult.username || lookupUserResult.email}
-                            </p>
-                            <p className="text-slate-500">
-                                Email: {lookupUserResult.email} • Phone: {lookupUserResult.phone || '-'} • Role: <strong>{lookupUserResult.role}</strong> • Status: <strong>{lookupUserResult.status}</strong>
-                            </p>
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p className="font-bold text-slate-900">
+                                    {[lookupUserResult.firstName, lookupUserResult.lastName].filter(Boolean).join(' ') || lookupUserResult.username || lookupUserResult.email}
+                                </p>
+                                <p className="text-slate-500">
+                                    Email: {lookupUserResult.email} • Phone: {lookupUserResult.phone || '-'} • Role: <strong>{lookupUserResult.role}</strong> • Status: <strong>{lookupUserResult.status}</strong>
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => { setLookupUserResult(null); setLookupAddresses([]) }}
+                                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                            >
+                                <X size={16} />
+                            </button>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setLookupUserResult(null)}
-                            className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                        >
-                            <X size={16} />
-                        </button>
+                        {lookupAddresses.length > 0 && (
+                            <div className="pt-2 border-t border-slate-200/80">
+                                <p className="font-semibold text-slate-700 mb-1.5">Saved Addresses ({lookupAddresses.length})</p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {lookupAddresses.map((addr) => (
+                                        <div key={addr.id} className="p-2.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-600">
+                                            <p className="font-semibold text-slate-800">
+                                                {addr.fullName || 'Recipient'} {addr.label ? `(${addr.label})` : ''} {addr.isDefault && <span className="text-indigo-600">• Default</span>}
+                                            </p>
+                                            <p>{addr.addressLine}, {addr.city}, {addr.state} - {addr.postalCode}</p>
+                                            <p className="text-slate-400">{addr.country} • {addr.phoneNumber}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

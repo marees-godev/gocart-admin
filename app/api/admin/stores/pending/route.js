@@ -37,12 +37,15 @@ export async function GET(request) {
         const limit = parseInt(searchParams.get('limit') || '100', 10)
         const offset = parseInt(searchParams.get('offset') || '0', 10)
 
-        // Request stores from backend GraphQL service using master admin key
+        const authHeader = request.headers.get('authorization')
+
+        // Request stores from backend GraphQL service
         const response = await fetch(GRAPHQL_ENDPOINT, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-Admin-Key': ADMIN_KEY,
+                ...(ADMIN_KEY ? { 'X-Admin-Key': ADMIN_KEY } : {}),
+                ...(authHeader ? { Authorization: authHeader } : {}),
             },
             body: JSON.stringify({
                 query: GET_ALL_STORES_QUERY,

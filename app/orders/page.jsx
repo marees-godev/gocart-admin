@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
     Search,
@@ -9,7 +9,7 @@ import {
     RefreshCw,
     Truck
 } from 'lucide-react'
-import { assets, orderDummyData } from '@/assets/assets'
+import { assets } from '@/assets/assets'
 
 function authHeaders() {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
@@ -49,9 +49,11 @@ function normalizeOrder(o) {
 }
 
 export default function AdminMasterOrders() {
-    const [orders, setOrders] = useState(orderDummyData || [])
+    const [orders, setOrders] = useState([])
+    const [stores, setStores] = useState([])
+    const [selectedStoreId, setSelectedStoreId] = useState('')
     const [searchQuery, setSearchQuery] = useState('')
-    const [lookupType, setLookupType] = useState('userId') // 'userId' | 'orderId'
+    const [lookupType, setLookupType] = useState('storeId') // 'storeId' | 'userId' | 'orderId'
     const [lookupValue, setLookupValue] = useState('')
     const [loading, setLoading] = useState(false)
     const [selectedStatus, setSelectedStatus] = useState('ALL')
@@ -126,10 +128,61 @@ export default function AdminMasterOrders() {
         }
     }
 
+    const fetchStoreOrders = async (storeId) => {
+        if (!storeId) return
+        setLoading(true)
+        try {
+            const res = await fetch(`/api/admin/orders?storeId=${encodeURIComponent(storeId)}&limit=50`, {
+                cache: 'no-store',
+                headers: authHeaders(),
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.message || 'Failed to fetch store orders')
+            }
+            const mapped = (json.orders || []).map(normalizeOrder)
+            setOrders(mapped)
+        } catch (err) {
+            toast.error(err.message || 'Failed to fetch store orders')
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    useEffect(() => {
+        const initStores = async () => {
+            try {
+                const res = await fetch('/api/admin/stores/pending?status=ALL&limit=100', {
+                    cache: 'no-store',
+                    headers: authHeaders(),
+                })
+                const json = await res.json().catch(() => null)
+                if (res.ok && json?.success && Array.isArray(json.stores)) {
+                    setStores(json.stores)
+                    if (json.stores.length > 0) {
+                        setSelectedStoreId(json.stores[0].id)
+                        fetchStoreOrders(json.stores[0].id)
+                    }
+                }
+            } catch {
+                // ignore
+            }
+        }
+        initStores()
+    }, [])
+
     const handleBackendLookup = async (e) => {
         e.preventDefault()
+        if (lookupType === 'storeId') {
+            if (!selectedStoreId) {
+                toast.error('Select a store first')
+                return
+            }
+            await fetchStoreOrders(selectedStoreId)
+            return
+        }
         if (!lookupValue.trim()) {
-            setOrders(orderDummyData || [])
+            toast.error(`Enter a ${lookupType === 'orderId' ? 'Order ID' : 'User ID'}`)
             return
         }
         setLoading(true)
@@ -255,16 +308,33 @@ export default function AdminMasterOrders() {
                     onChange={(e) => setLookupType(e.target.value)}
                     className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 bg-slate-50 outline-none"
                 >
+                    <option value="storeId">Browse by Store</option>
                     <option value="userId">Lookup by User ID</option>
                     <option value="orderId">Lookup by Order ID</option>
                 </select>
-                <input
-                    type="text"
-                    value={lookupValue}
-                    onChange={(e) => setLookupValue(e.target.value)}
-                    placeholder={lookupType === 'orderId' ? 'Enter Order UUID...' : 'Enter User UUID...'}
-                    className="flex-1 px-4 py-2 rounded-xl border border-slate-300 focus:border-slate-800 outline-none text-sm text-slate-800"
-                />
+                {lookupType === 'storeId' ? (
+                    <select
+                        value={selectedStoreId}
+                        onChange={(e) => {
+                            setSelectedStoreId(e.target.value)
+                            fetchStoreOrders(e.target.value)
+                        }}
+                        className="flex-1 px-4 py-2 rounded-xl border border-slate-300 focus:border-slate-800 outline-none text-sm text-slate-800 bg-white"
+                    >
+                        {stores.length === 0 && <option value="">No stores available</option>}
+                        {stores.map((s) => (
+                            <option key={s.id} value={s.id}>{s.name} ({s.approvalStatus || 'ACTIVE'})</option>
+                        ))}
+                    </select>
+                ) : (
+                    <input
+                        type="text"
+                        value={lookupValue}
+                        onChange={(e) => setLookupValue(e.target.value)}
+                        placeholder={lookupType === 'orderId' ? 'Enter Order UUID...' : 'Enter User UUID...'}
+                        className="flex-1 px-4 py-2 rounded-xl border border-slate-300 focus:border-slate-800 outline-none text-sm text-slate-800"
+                    />
+                )}
                 <button
                     type="submit"
                     disabled={loading}
@@ -439,15 +509,6 @@ export default function AdminMasterOrders() {
                                 <span className="font-bold text-slate-800 flex items-center gap-1.5">
                                     <Truck size={14} className="text-indigo-600" /> Delivery Assignment &amp; Tracking
                                 </span>
-                                {modalDelivery && modalDelivery.status !== 'DELIVERED' && modalDelivery.status !== 'CANCELLED' && (
-                                    <button
-                                        type="button"
-                                        onClick={() => handleCancelDelivery(modalDelivery.id)}
-                                        className="text-rose-600 hover:underline font-semibold"
-                                    >
-                                        Cancel Delivery
-                                    </button>
-                                )}
                             </div>
                             {loadingDelivery ? (
                                 <p className="text-slate-400">Checking delivery record...</p>

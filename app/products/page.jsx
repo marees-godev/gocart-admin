@@ -98,14 +98,21 @@ export default function AdminProducts() {
     }
 
     useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const tabParam = new URLSearchParams(window.location.search).get('tab')
+            if (tabParam === 'reports') {
+                setActiveTab('reports')
+            }
+        }
+    }, [])
+
+    useEffect(() => {
         fetchProducts(appliedSearch)
     }, [statusFilter, appliedSearch])
 
     useEffect(() => {
-        if (activeTab === 'reports') {
-            fetchReports()
-        }
-    }, [activeTab, reportStatusFilter])
+        fetchReports()
+    }, [reportStatusFilter])
 
     const handleSearchSubmit = (e) => {
         e.preventDefault()
@@ -157,6 +164,37 @@ export default function AdminProducts() {
         }
     }
 
+    const handleDeleteVariant = async (productId, variantId, variantName) => {
+        if (actingId) return
+        if (!window.confirm(`Delete variant "${variantName || variantId}"?`)) return
+        setActingId(variantId)
+        try {
+            const res = await fetch(
+                `/api/admin/products?id=${encodeURIComponent(productId)}&variantId=${encodeURIComponent(variantId)}`,
+                {
+                    method: 'DELETE',
+                    headers: authHeaders(),
+                }
+            )
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.message || 'Failed to delete variant')
+            }
+            setProducts((prev) =>
+                prev.map((p) =>
+                    p.id === productId
+                        ? { ...p, variants: (p.variants || []).filter((v) => v.id !== variantId) }
+                        : p
+                )
+            )
+            toast.success(json.message || 'Variant deleted')
+        } catch (err) {
+            toast.error(err.message || 'Failed to delete variant')
+        } finally {
+            setActingId(null)
+        }
+    }
+
     const filtered = products.filter((p) => {
         if (!searchQuery.trim() || appliedSearch === searchQuery) return true
         const q = searchQuery.toLowerCase()
@@ -200,7 +238,11 @@ export default function AdminProducts() {
                                 activeTab === 'reports' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:bg-slate-50'
                             }`}
                         >
-                            <Flag size={13} /> Product Reports
+                            <Flag size={13} /> Product Reports {reports.length > 0 && (
+                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${activeTab === 'reports' ? 'bg-white text-rose-600' : 'bg-rose-100 text-rose-700'}`}>
+                                    {reports.length}
+                                </span>
+                            )}
                         </button>
                     </div>
 
@@ -311,6 +353,27 @@ export default function AdminProducts() {
                                                                     </span>
                                                                 )}
                                                             </div>
+                                                            {Array.isArray(p.variants) && p.variants.length > 0 && (
+                                                                <div className="flex flex-wrap gap-1 mt-1.5">
+                                                                    {p.variants.map((v) => (
+                                                                        <span
+                                                                            key={v.id}
+                                                                            className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700"
+                                                                        >
+                                                                            {v.name} (Stock: {v.stock})
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={actingId === v.id}
+                                                                                onClick={() => handleDeleteVariant(p.id, v.id, v.name)}
+                                                                                className="text-rose-500 hover:text-rose-700 font-bold ml-0.5 cursor-pointer"
+                                                                                title="Delete variant"
+                                                                            >
+                                                                                ×
+                                                                            </button>
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </td>
@@ -409,7 +472,9 @@ export default function AdminProducts() {
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
-                            {reports.map((rep) => (
+                            {reports.map((rep) => {
+                                const matchedProduct = products.find((p) => p.id === rep.productId)
+                                return (
                                 <div key={rep.id} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
                                     <div className="space-y-1.5">
                                         <div className="flex flex-wrap items-center gap-2">
@@ -423,6 +488,17 @@ export default function AdminProducts() {
                                                 Report #{rep.id.slice(0, 8)}
                                             </span>
                                         </div>
+                                        {matchedProduct && (
+                                            <div className="flex items-center gap-2.5 pt-1">
+                                                {matchedProduct.imageUrl && (
+                                                    <img src={matchedProduct.imageUrl} alt={matchedProduct.name} className="w-8 h-8 rounded-lg object-cover border border-slate-200" />
+                                                )}
+                                                <div className="text-xs">
+                                                    <span className="font-bold text-slate-900">{matchedProduct.name}</span>
+                                                    <span className="text-slate-400 ml-2">({matchedProduct.status}) • ${Number(matchedProduct.price || 0).toFixed(2)}</span>
+                                                </div>
+                                            </div>
+                                        )}
                                         <p className="text-sm text-slate-800">
                                             {rep.description || <span className="italic text-slate-400">No description provided</span>}
                                         </p>
@@ -451,14 +527,15 @@ export default function AdminProducts() {
                                         <button
                                             type="button"
                                             disabled={actingId === rep.productId}
-                                            onClick={() => handleDelete(rep.productId, rep.productId.slice(0, 8))}
+                                            onClick={() => handleDelete(rep.productId, matchedProduct?.name || rep.productId.slice(0, 8))}
                                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition cursor-pointer"
                                         >
                                             <Trash2 size={13} /> Delete Product
                                         </button>
                                     </div>
                                 </div>
-                            ))}
+                                )
+                            })}
                         </div>
                     )}
                 </div>

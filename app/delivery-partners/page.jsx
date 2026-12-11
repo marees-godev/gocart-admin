@@ -9,6 +9,7 @@ import {
     ShieldCheck,
     RefreshCw,
     Search,
+    Edit3,
     X
 } from 'lucide-react'
 import Loading from '@/components/Loading'
@@ -28,6 +29,8 @@ export default function AdminDeliveryPartners() {
     const [actingId, setActingId] = useState(null)
     const [rejectTarget, setRejectTarget] = useState(null)
     const [rejectReason, setRejectReason] = useState('')
+    const [editTarget, setEditTarget] = useState(null)
+    const [editForm, setEditForm] = useState({ companyName: '', email: '', contactNumber: '', gstin: '' })
 
     const fetchPartners = async (partnerId = '') => {
         try {
@@ -74,6 +77,35 @@ export default function AdminDeliveryPartners() {
             }
         } catch (err) {
             toast.error(err.message || 'Action failed')
+        } finally {
+            setActingId(null)
+        }
+    }
+
+    const handleSaveProfile = async (e) => {
+        e.preventDefault()
+        if (!editTarget?.partnerId) return
+        setActingId(editTarget.partnerId)
+        try {
+            const res = await fetch('/api/admin/delivery-partners', {
+                method: 'PATCH',
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    partnerId: editTarget.partnerId,
+                    ...editForm,
+                }),
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.message || 'Failed to update partner profile')
+            }
+            if (json.partner) {
+                setPartners((prev) => prev.map((p) => (p.partnerId === editTarget.partnerId ? { ...p, ...json.partner } : p)))
+            }
+            toast.success('Partner profile updated')
+            setEditTarget(null)
+        } catch (err) {
+            toast.error(err.message || 'Failed to update partner profile')
         } finally {
             setActingId(null)
         }
@@ -184,6 +216,21 @@ export default function AdminDeliveryPartners() {
                                 )}
                                 <button
                                     type="button"
+                                    onClick={() => {
+                                        setEditTarget(p)
+                                        setEditForm({
+                                            companyName: p.companyName || '',
+                                            email: p.email || '',
+                                            contactNumber: p.contactNumber || '',
+                                            gstin: p.gstin || '',
+                                        })
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer"
+                                >
+                                    <Edit3 size={14} /> Edit
+                                </button>
+                                <button
+                                    type="button"
                                     disabled={actingId === p.partnerId}
                                     onClick={() => handleAction(p.partnerId, 'approve')}
                                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
@@ -201,6 +248,61 @@ export default function AdminDeliveryPartners() {
                             </div>
                         </div>
                     ))}
+                </div>
+            )}
+
+            {editTarget && (
+                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+                    <form onSubmit={handleSaveProfile} className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h3 className="font-bold text-slate-900">Edit Partner Profile</h3>
+                            <button type="button" onClick={() => setEditTarget(null)} className="text-slate-400 hover:text-slate-700">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="space-y-3 text-sm">
+                            <input
+                                type="text"
+                                placeholder="Company Name"
+                                value={editForm.companyName}
+                                onChange={(e) => setEditForm({ ...editForm, companyName: e.target.value })}
+                                className="w-full p-2.5 rounded-xl border border-slate-300 outline-none"
+                            />
+                            <input
+                                type="email"
+                                placeholder="Email"
+                                value={editForm.email}
+                                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                                className="w-full p-2.5 rounded-xl border border-slate-300 outline-none"
+                            />
+                            <input
+                                type="text"
+                                placeholder="Contact Number"
+                                value={editForm.contactNumber}
+                                onChange={(e) => setEditForm({ ...editForm, contactNumber: e.target.value })}
+                                className="w-full p-2.5 rounded-xl border border-slate-300 outline-none"
+                            />
+                            <input
+                                type="text"
+                                placeholder="GSTIN"
+                                value={editForm.gstin}
+                                onChange={(e) => setEditForm({ ...editForm, gstin: e.target.value })}
+                                className="w-full p-2.5 rounded-xl border border-slate-300 uppercase outline-none"
+                            />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <button type="button" onClick={() => setEditTarget(null)} className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={actingId === editTarget.partnerId}
+                                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold"
+                            >
+                                Save Profile
+                            </button>
+                        </div>
+                    </form>
                 </div>
             )}
 

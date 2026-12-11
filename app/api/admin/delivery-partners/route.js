@@ -6,6 +6,7 @@ import {
     APPROVE_DELIVERY_PARTNER_MUTATION,
     REJECT_DELIVERY_PARTNER_MUTATION,
     VERIFY_DELIVERY_PARTNER_GSTIN_MUTATION,
+    UPDATE_DELIVERY_PARTNER_PROFILE_MUTATION,
 } from '@/lib/graphql/delivery'
 
 const ADMIN_KEY = process.env.ADMIN_KEY
@@ -105,6 +106,47 @@ export async function POST(request) {
         })
     } catch (err) {
         console.error('API Error in POST /api/admin/delivery-partners:', err)
+        return NextResponse.json({ success: false, message: err.message || 'Internal Server Error' }, { status: 500 })
+    }
+}
+
+export async function PATCH(request) {
+    try {
+        const body = await request.json().catch(() => null)
+        if (!body?.partnerId) {
+            return NextResponse.json({ success: false, message: 'partnerId is required' }, { status: 400 })
+        }
+
+        const input = {
+            partnerId: body.partnerId,
+            ...(body.companyName !== undefined ? { companyName: String(body.companyName).trim() } : {}),
+            ...(body.email !== undefined ? { email: String(body.email).trim() } : {}),
+            ...(body.contactNumber !== undefined ? { contactNumber: String(body.contactNumber).trim() } : {}),
+            ...(body.gstin !== undefined ? { gstin: String(body.gstin).trim().toUpperCase() } : {}),
+        }
+
+        const response = await fetch(GRAPHQL_ENDPOINT, {
+            method: 'POST',
+            headers: buildHeaders(request),
+            body: JSON.stringify({
+                query: UPDATE_DELIVERY_PARTNER_PROFILE_MUTATION,
+                variables: { input },
+            }),
+            cache: 'no-store',
+        })
+
+        const result = await response.json().catch(() => null)
+        if (!response.ok || result?.errors?.length) {
+            const msg = result?.errors?.map((e) => e.message).join(', ') || `Backend returned HTTP ${response.status}`
+            return NextResponse.json({ success: false, message: msg }, { status: response.ok ? 400 : response.status })
+        }
+
+        return NextResponse.json({
+            success: true,
+            partner: result?.data?.updateDeliveryPartnerProfile,
+        })
+    } catch (err) {
+        console.error('API Error in PATCH /api/admin/delivery-partners:', err)
         return NextResponse.json({ success: false, message: err.message || 'Internal Server Error' }, { status: 500 })
     }
 }

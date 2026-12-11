@@ -3,6 +3,7 @@ import { GRAPHQL_ENDPOINT } from '@/lib/apiClient'
 import {
     GET_MERCHANTS_QUERY,
     GET_USER_BY_ID_QUERY,
+    GET_USER_ADDRESSES_QUERY,
     UPDATE_MERCHANT_STATUS_MUTATION,
     GET_MERCHANT_APPEALS_QUERY,
 } from '@/lib/graphql/merchant'
@@ -50,23 +51,37 @@ export async function GET(request) {
         }
 
         if (userId) {
-            const response = await fetch(GRAPHQL_ENDPOINT, {
-                method: 'POST',
-                headers: buildHeaders(request),
-                body: JSON.stringify({
-                    query: GET_USER_BY_ID_QUERY,
-                    variables: { id: userId },
+            const [userRes, addrRes] = await Promise.all([
+                fetch(GRAPHQL_ENDPOINT, {
+                    method: 'POST',
+                    headers: buildHeaders(request),
+                    body: JSON.stringify({
+                        query: GET_USER_BY_ID_QUERY,
+                        variables: { id: userId },
+                    }),
+                    cache: 'no-store',
                 }),
-                cache: 'no-store',
-            })
+                fetch(GRAPHQL_ENDPOINT, {
+                    method: 'POST',
+                    headers: buildHeaders(request),
+                    body: JSON.stringify({
+                        query: GET_USER_ADDRESSES_QUERY,
+                        variables: { userId },
+                    }),
+                    cache: 'no-store',
+                }).catch(() => null),
+            ])
 
-            const result = await response.json().catch(() => null)
-            if (!response.ok || result?.errors?.length) {
-                const msg = result?.errors?.map((e) => e.message).join(', ') || `Backend returned HTTP ${response.status}`
-                return NextResponse.json({ success: false, message: msg }, { status: response.ok ? 400 : response.status })
+            const result = await userRes.json().catch(() => null)
+            if (!userRes.ok || result?.errors?.length) {
+                const msg = result?.errors?.map((e) => e.message).join(', ') || `Backend returned HTTP ${userRes.status}`
+                return NextResponse.json({ success: false, message: msg }, { status: userRes.ok ? 400 : userRes.status })
             }
 
-            return NextResponse.json({ success: true, user: result?.data?.user || null })
+            const addrResult = addrRes ? await addrRes.json().catch(() => null) : null
+            const addresses = (!addrResult?.errors?.length && addrResult?.data?.userAddresses) ? addrResult.data.userAddresses : []
+
+            return NextResponse.json({ success: true, user: result?.data?.user || null, addresses })
         }
 
         const response = await fetch(GRAPHQL_ENDPOINT, {

@@ -9,6 +9,7 @@ import {
     EyeOff,
     RefreshCw
 } from 'lucide-react'
+import Link from 'next/link'
 import Loading from '@/components/Loading'
 
 function authHeaders() {
@@ -96,9 +97,15 @@ export default function AdminRatingsModeration() {
             </div>
 
             {items.length === 0 ? (
-                <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
+                <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2">
                     <h2 className="text-lg font-bold text-slate-900">No Flagged Reviews</h2>
                     <p className="text-sm text-slate-500 mt-1">All product reviews are currently clean.</p>
+                    <p className="text-sm text-slate-500">
+                        Looking for reported products?{' '}
+                        <Link href="/products?tab=reports" className="text-indigo-600 font-semibold hover:underline">
+                            View Reported Products →
+                        </Link>
+                    </p>
                 </div>
             ) : (
                 <div className="flex flex-col gap-4">

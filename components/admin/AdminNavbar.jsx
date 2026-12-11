@@ -24,6 +24,10 @@ const AdminNavbar = () => {
     const [notifications, setNotifications] = useState([])
     const [unreadCount, setUnreadCount] = useState(0)
     const [loadingInbox, setLoadingInbox] = useState(false)
+    const [notifyModalOpen, setNotifyModalOpen] = useState(false)
+    const [notifyForm, setNotifyForm] = useState({ userId: '', channel: 'IN_APP', subject: '', content: '' })
+    const [sendingNotify, setSendingNotify] = useState(false)
+    const storefrontUrl = process.env.NEXT_PUBLIC_STOREFRONT_URL || 'http://localhost:3000'
 
     const fetchNotifications = async () => {
         setLoadingInbox(true)
@@ -85,26 +89,36 @@ const AdminNavbar = () => {
         }
     }
 
-    const handleSendNotification = async () => {
-        const userId = prompt('Target User ID to notify:')
-        if (!userId) return
-        const subject = prompt('Notification subject:')
-        if (!subject) return
-        const content = prompt('Notification message:')
-        if (!content) return
+    const handleSendNotification = async (e) => {
+        e.preventDefault()
+        if (!notifyForm.userId.trim() || !notifyForm.subject.trim() || !notifyForm.content.trim()) {
+            toast.error('User ID, subject, and message are required')
+            return
+        }
+        setSendingNotify(true)
         try {
             const res = await fetch('/api/admin/notifications', {
                 method: 'POST',
                 headers: authHeaders(),
-                body: JSON.stringify({ action: 'send', userId, channel: 'IN_APP', subject, content }),
+                body: JSON.stringify({
+                    action: 'send',
+                    userId: notifyForm.userId.trim(),
+                    channel: notifyForm.channel,
+                    subject: notifyForm.subject.trim(),
+                    content: notifyForm.content.trim(),
+                }),
             })
             const json = await res.json().catch(() => null)
             if (!res.ok || !json?.success) {
                 throw new Error(json?.message || 'Failed to send notification')
             }
             toast.success('Notification sent!')
+            setNotifyModalOpen(false)
+            setNotifyForm({ userId: '', channel: 'IN_APP', subject: '', content: '' })
         } catch (err) {
             toast.error(err.message || 'Failed to send notification')
+        } finally {
+            setSendingNotify(false)
         }
     }
 
@@ -134,9 +148,9 @@ const AdminNavbar = () => {
             <div className="flex items-center gap-3">
                 <button
                     type="button"
-                    onClick={handleSendNotification}
+                    onClick={() => setNotifyModalOpen(true)}
                     className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg border border-indigo-200 transition cursor-pointer"
-                    title="Send in-app notification to a user"
+                    title="Send notification to a user"
                 >
                     <Send size={13} /> Notify User
                 </button>
@@ -210,7 +224,7 @@ const AdminNavbar = () => {
                 </div>
 
                 <a
-                    href="http://localhost:3000"
+                    href={storefrontUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 px-3 py-1.5 rounded-lg border border-slate-200 transition"
@@ -235,6 +249,68 @@ const AdminNavbar = () => {
                     </button>
                 </div>
             </div>
+
+            {notifyModalOpen && (
+                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+                    <form onSubmit={handleSendNotification} className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                                <Send size={15} className="text-indigo-600" /> Send Notification
+                            </h3>
+                            <button type="button" onClick={() => setNotifyModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="space-y-3 text-sm">
+                            <input
+                                type="text"
+                                required
+                                placeholder="Target User ID *"
+                                value={notifyForm.userId}
+                                onChange={(e) => setNotifyForm({ ...notifyForm, userId: e.target.value })}
+                                className="w-full px-3 py-2 border border-slate-200 rounded-lg outline-none"
+                            />
+                            <select
+                                value={notifyForm.channel}
+                                onChange={(e) => setNotifyForm({ ...notifyForm, channel: e.target.value })}
+                                className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white outline-none"
+                            >
+                                <option value="IN_APP">IN_APP</option>
+                                <option value="EMAIL">EMAIL</option>
+                                <option value="PUSH">PUSH</option>
+                            </select>
+                            <input
+                                type="text"
+                                required
+                                placeholder="Subject *"
+                                value={notifyForm.subject}
+                                onChange={(e) => setNotifyForm({ ...notifyForm, subject: e.target.value })}
+                                className="w-full px-3 py-2 border border-slate-200 rounded-lg outline-none"
+                            />
+                            <textarea
+                                rows={3}
+                                required
+                                placeholder="Notification message *"
+                                value={notifyForm.content}
+                                onChange={(e) => setNotifyForm({ ...notifyForm, content: e.target.value })}
+                                className="w-full px-3 py-2 border border-slate-200 rounded-lg outline-none"
+                            />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <button type="button" onClick={() => setNotifyModalOpen(false)} className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer">
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={sendingNotify}
+                                className="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg cursor-pointer"
+                            >
+                                {sendingNotify ? 'Sending...' : 'Send Notification'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
         </header>
     )
 }

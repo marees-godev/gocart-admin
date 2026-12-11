@@ -3,6 +3,7 @@ import { GRAPHQL_ENDPOINT } from '@/lib/apiClient'
 import {
     GET_ORDER_BY_ID_QUERY,
     GET_ORDERS_BY_USER_QUERY,
+    GET_STORE_ORDERS_QUERY,
     UPDATE_ORDER_STATUS_MUTATION,
     CONFIRM_ORDER_MUTATION,
 } from '@/lib/graphql/order'
@@ -23,18 +24,27 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url)
         const orderId = searchParams.get('orderId')
         const userId = searchParams.get('userId')
+        const storeId = searchParams.get('storeId')
+        const status = searchParams.get('status') || undefined
         const limit = parseInt(searchParams.get('limit') || '50', 10)
         const offset = parseInt(searchParams.get('offset') || '0', 10)
 
-        if (!orderId && !userId) {
+        if (!orderId && !userId && !storeId) {
             return NextResponse.json(
-                { success: false, message: 'Either userId or orderId query parameter is required' },
+                { success: false, message: 'Provide userId, storeId, or orderId query parameter' },
                 { status: 400 }
             )
         }
 
-        const query = orderId ? GET_ORDER_BY_ID_QUERY : GET_ORDERS_BY_USER_QUERY
-        const variables = orderId ? { id: orderId } : { userId, limit, offset }
+        let query = GET_ORDERS_BY_USER_QUERY
+        let variables = { userId, limit, offset }
+        if (orderId) {
+            query = GET_ORDER_BY_ID_QUERY
+            variables = { id: orderId }
+        } else if (storeId) {
+            query = GET_STORE_ORDERS_QUERY
+            variables = { storeId, ...(status ? { status } : {}), limit, offset }
+        }
 
         const response = await fetch(GRAPHQL_ENDPOINT, {
             method: 'POST',
@@ -56,6 +66,12 @@ export async function GET(request) {
                 orders: ord ? [ord] : [],
                 total: ord ? 1 : 0,
             })
+        }
+
+        if (storeId) {
+            const orders = result?.data?.storeOrders?.orders || []
+            const total = result?.data?.storeOrders?.total ?? orders.length
+            return NextResponse.json({ success: true, orders, total })
         }
 
         const orders = result?.data?.orders?.orders || []

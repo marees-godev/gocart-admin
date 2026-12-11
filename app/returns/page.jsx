@@ -79,6 +79,39 @@ export default function AdminReturns() {
         }
     }
 
+    const handleVerifyExchange = async (isApproved) => {
+        if (!exchangeData?.id) return
+        try {
+            const res = await fetch('/api/admin/exchanges', {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({
+                    mode: 'verify',
+                    input: {
+                        exchangeId: exchangeData.id,
+                        conditionRating: isApproved ? 'GOOD' : 'DAMAGED',
+                        isApproved,
+                        screenIntact: isApproved,
+                        bodyIntact: isApproved,
+                        functional: isApproved,
+                        serialMatches: true,
+                        notes: isApproved ? 'Verified by Admin' : 'Rejected by Admin during verification',
+                    },
+                }),
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.message || 'Failed to verify exchange')
+            }
+            if (json.exchange) {
+                setExchangeData((prev) => ({ ...prev, ...json.exchange }))
+                toast.success(`Exchange device ${isApproved ? 'verified' : 'flagged'}`)
+            }
+        } catch (err) {
+            toast.error(err.message || 'Failed to verify exchange')
+        }
+    }
+
     const fetchReturns = async (status = statusFilter) => {
         try {
             const query = status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}&limit=50` : '?limit=50'
@@ -312,18 +345,32 @@ export default function AdminReturns() {
                             <p className="font-bold text-slate-800">{exchangeData.oldBrand} {exchangeData.oldModel}</p>
                             <p className="text-slate-500">Status: <strong>{exchangeData.status}</strong> • Discount: ${exchangeData.finalDiscount ?? exchangeData.estimatedDiscount}</p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                onClick={() => handleVerifyExchange(true)}
+                                className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg font-semibold cursor-pointer"
+                            >
+                                Verify Device (Pass)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleVerifyExchange(false)}
+                                className="px-3 py-1.5 bg-amber-600 text-white rounded-lg font-semibold cursor-pointer"
+                            >
+                                Verify Device (Fail)
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => handleResolveExchange('PAY_DIFFERENCE')}
-                                className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold"
+                                className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold cursor-pointer"
                             >
                                 Pay Difference
                             </button>
                             <button
                                 type="button"
                                 onClick={() => handleResolveExchange('CANCEL_EXCHANGE')}
-                                className="px-3 py-1.5 bg-rose-600 text-white rounded-lg font-semibold"
+                                className="px-3 py-1.5 bg-rose-600 text-white rounded-lg font-semibold cursor-pointer"
                             >
                                 Cancel Exchange
                             </button>

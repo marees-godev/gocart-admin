@@ -14,9 +14,10 @@ const ADMIN_KEY = process.env.ADMIN_KEY
 
 function buildHeaders(request) {
     const authHeader = request.headers.get('authorization')
+    const hasRealJwt = Boolean(authHeader && !authHeader.endsWith('.admin_verified_sig'))
     return {
         'Content-Type': 'application/json',
-        ...(ADMIN_KEY ? { 'X-Admin-Key': ADMIN_KEY } : {}),
+        ...(!hasRealJwt && ADMIN_KEY ? { 'X-Admin-Key': ADMIN_KEY } : {}),
         ...(authHeader ? { Authorization: authHeader } : {}),
     }
 }
@@ -50,6 +51,12 @@ export async function GET(request) {
         const result = await response.json().catch(() => null)
         if (!response.ok || result?.errors?.length) {
             const msg = result?.errors?.map((e) => e.message).join(', ') || `Backend returned HTTP ${response.status}`
+            // Master-key sessions use synthetic userId "admin" (not a UUID); return empty list/prefs gracefully
+            if (msg.toLowerCase().includes('valid user_id is required')) {
+                if (mode === 'unread') return NextResponse.json({ success: true, unreadCount: 0 })
+                if (mode === 'preferences') return NextResponse.json({ success: true, preferences: [] })
+                return NextResponse.json({ success: true, notifications: [], total: 0, unreadCount: 0 })
+            }
             return NextResponse.json({ success: false, message: msg }, { status: response.ok ? 400 : response.status })
         }
 
@@ -131,6 +138,12 @@ export async function POST(request) {
         const result = await response.json().catch(() => null)
         if (!response.ok || result?.errors?.length) {
             const msg = result?.errors?.map((e) => e.message).join(', ') || `Backend returned HTTP ${response.status}`
+            // Master-key sessions use synthetic userId "admin" (not a UUID); return empty list/prefs gracefully
+            if (msg.toLowerCase().includes('valid user_id is required')) {
+                if (mode === 'unread') return NextResponse.json({ success: true, unreadCount: 0 })
+                if (mode === 'preferences') return NextResponse.json({ success: true, preferences: [] })
+                return NextResponse.json({ success: true, notifications: [], total: 0, unreadCount: 0 })
+            }
             return NextResponse.json({ success: false, message: msg }, { status: response.ok ? 400 : response.status })
         }
 

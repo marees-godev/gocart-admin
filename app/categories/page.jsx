@@ -10,7 +10,6 @@ import {
     RefreshCw,
     Pencil
 } from 'lucide-react'
-import { categories as defaultCategories } from '@/assets/assets'
 
 function authHeaders() {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
@@ -44,17 +43,8 @@ export default function AdminCategories() {
                 throw new Error(json?.message || 'Failed to load categories')
             }
         } catch (err) {
-            console.warn('Failed to fetch categories from backend, using fallback:', err)
-            setCategoriesList(
-                (defaultCategories || ['Headphones', 'Speakers', 'Watch', 'Earbuds', 'Mouse', 'Decoration']).map(
-                    (cat, idx) => ({
-                        id: String(idx + 1),
-                        name: cat,
-                        description: '',
-                        isActive: true,
-                    })
-                )
-            )
+            toast.error(err.message || 'Failed to load categories')
+            setCategoriesList([])
         } finally {
             setLoading(false)
         }

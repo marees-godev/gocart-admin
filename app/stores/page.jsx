@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import toast from "react-hot-toast"
 import { Store, RefreshCw, MessageSquare, X } from "lucide-react"
-import { storesDummyData } from "@/assets/assets"
 import StoreInfo from "@/components/admin/StoreInfo"
 import Loading from "@/components/Loading"
 import { graphqlRequest } from "@/lib/apiClient"
@@ -42,7 +41,8 @@ export default function AdminStores() {
             setStores(activeOrSuspended)
         } catch (err) {
             console.error("Failed to load stores from API:", err)
-            setStores(storesDummyData)
+            toast.error(err.message || "Failed to load stores from backend")
+            setStores([])
         } finally {
             setLoading(false)
         }

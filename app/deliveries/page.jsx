@@ -105,7 +105,7 @@ export default function AdminDeliveries() {
                         Platform <span className="text-slate-800 font-medium">Deliveries ({total})</span>
                     </h1>
                     <p className="text-sm text-slate-400 mt-1">
-                        Monitor shipments, tracking numbers, delivery partner assignments, and cancel stuck deliveries.
+                        Monitor shipments, tracking numbers, and delivery partner assignments across the marketplace.
                     </p>
                 </div>
 
@@ -185,13 +185,12 @@ export default function AdminDeliveries() {
                                 <th className="py-3.5 px-6">Tracking &amp; Partner</th>
                                 <th className="py-3.5 px-6">Destination</th>
                                 <th className="py-3.5 px-6">Status</th>
-                                <th className="py-3.5 px-6 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {deliveries.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                                    <td colSpan={4} className="py-10 text-center text-slate-400">
                                         No deliveries found.
                                     </td>
                                 </tr>
@@ -234,18 +233,6 @@ export default function AdminDeliveries() {
                                             >
                                                 {d.status}
                                             </span>
-                                        </td>
-                                        <td className="py-4 px-6 text-right">
-                                            {d.status !== 'DELIVERED' && d.status !== 'CANCELLED' && (
-                                                <button
-                                                    type="button"
-                                                    disabled={actingId === d.id}
-                                                    onClick={() => handleCancelDelivery(d.id)}
-                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition cursor-pointer"
-                                                >
-                                                    <XCircle size={13} /> Cancel
-                                                </button>
-                                            )}
                                         </td>
                                     </tr>
                                 ))

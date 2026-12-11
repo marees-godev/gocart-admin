@@ -110,10 +110,25 @@ export default function AdminPlatformSettings() {
         }))
     }
 
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            try {
+                const saved = localStorage.getItem('gocart_admin_ui_settings')
+                if (saved) {
+                    setSettings((prev) => ({ ...prev, ...JSON.parse(saved) }))
+                }
+            } catch {
+                // ignore malformed storage
+            }
+        }
+    }, [])
+
     const handleSubmit = (e) => {
         e.preventDefault()
-        // TODO: Insert backend system settings update API logic
-        console.log('Saved Admin Settings:', settings)
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('gocart_admin_ui_settings', JSON.stringify(settings))
+        }
+        toast.success('Local admin preferences saved (notification preferences sync directly with backend)')
     }
 
     return (
